@@ -1,17 +1,63 @@
-<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1,user-scalable=no"><title>Alpine Loop • Free Ride</title>
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1,user-scalable=no"><link rel=icon href="data:,"><title>Alpine Loop • Free Ride</title>
 <style>
 *{box-sizing:border-box;user-select:none;touch-action:none}body{margin:0;overflow:hidden;font:600 14px Arial,sans-serif;color:white;background:#85d5fa}canvas{display:block}header,footer,nav,section,button,aside,.brand{display:flex;align-items:center}header,footer,aside{position:absolute;left:3%;right:3%;justify-content:space-between}header{top:4%}footer,aside{bottom:5%}button,.brand,section,aside div,article{background:#102e30dc;backdrop-filter:blur(12px);box-shadow:0 3px 16px #11282425;border:1px solid #ffffff38;border-radius:22px}button{color:white;width:46px;height:46px;cursor:pointer;justify-content:center;border-radius:50%}button:hover,button.active{background:#20655c}svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}nav,aside div,.brand{gap:10px}.brand{padding:9px 19px 9px 10px;font-size:19px;letter-spacing:-.5px}.brand svg{background:#dcfa86;color:#193634;border-radius:50%;width:40px;height:40px;padding:6px}small{display:block;font:bold 10px Arial;letter-spacing:2px;color:#dcfa86;margin-bottom:3px}
 section{padding:14px 22px;gap:13px;font-size:25px;font-variant-numeric:tabular-nums}section svg{color:#dcfa86;width:25px;height:25px}em{font:600 12px Arial;color:#dcece8}i{height:25px;border-left:1px solid #ffffff48;margin:0 5px}aside{justify-content:flex-end;left:auto}aside div{display:flex;align-items:center;padding:12px 17px;border-radius:16px;font-size:13px}kbd{border:1px solid #ffffff85;padding:4px 6px;border-radius:6px}aside span{margin-right:6px}article{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);padding:30px;text-align:center;width:270px}article button{width:100%;border-radius:24px;margin-top:12px;font-weight:bold}#resume{color:#153534;background:#dcfa86}[hidden],.touch{display:none}
 @media(pointer:coarse),(max-width:850px){aside{display:none}.touch{display:flex;gap:6px}.touch button{height:54px;width:54px;font-size:22px}section{position:absolute;left:50%;transform:translateX(-50%);padding:8px 13px;font-size:18px;gap:6px}section svg{display:none}.brand{font-size:15px;padding:6px 12px 6px 6px}.brand svg{width:32px;height:32px}nav{gap:5px}button{width:40px;height:40px}}
 @media(max-width:520px){section{bottom:68px;white-space:nowrap}}
 </style>
-<header><div class=brand><svg viewBox="0 0 24 24"><path d="M2 19 10 5l4 7 3-5 6 12H2M7 11l3 2 2-3"/></svg><div><small>ALPINE LOOP</small><span id=area>Lake Village</span></div></div>
-<nav><button id=sound title="Sound"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path id=waves d="m16 10 5 5m0-5-5 5"/></svg></button><button id=view title="Camera (C)"><svg viewBox="0 0 24 24"><path d="M2 7h5l2-3h6l2 3h5v13H2z"/><circle cx=12 cy=13 r=4 /></svg></button><button id=pause title="Pause (P)"><svg viewBox="0 0 24 24"><path stroke-width="4" d="M8 6v12m8-12v12"/></svg></button></nav></header>
+<body class="loading home">
+<div id=loader role=status><div class=crest></div><h2>Alpine Loop</h2><p id=status>Preparing the valley…</p><button hidden id=retry onclick="location.reload()">Try again</button></div>
+<div id=landing>
+ <div id=cover>
+ <svg viewBox="0 0 100 45" class=mark aria-hidden=true><circle cx="67" cy="12" r="9" fill="currentColor" stroke="none"/><path d="M3 37 26 15l6 6L48 3l30 32 7-7 12 9M18 37l20-22m-1 22 15-18 14 16M6 42h87"/></svg>
+ <div class=kicker>FREE RIDE</div>
+ <h1>Alpine <em>Loop</em></h1>
+ <p id=summary>Six landmarks along a quiet mountain lake.</p>
+ <button id=start>Start Journey</button>
+ <div id=links><button id=guide>How to play</button><button id=prefs>Settings</button></div>
+ </div>
+</div>
+<article hidden id=panel>
+ <small>ALPINE LOOP</small>
+ <div id=pausedMenu><h2>Ride paused</h2>
+ <button id=resume>Resume</button><button id=options>Settings</button><button id=help>How to play</button><button id=reset>Restart ride</button></div>
+ <div id=confirm hidden><h2>Start over?</h2><p>This clears your distance, route and discovered places on this device. Your settings stay.</p>
+ <button id=cancel>Keep my journey</button><button id=clear>Start over</button></div>
+ <div id=tutorial hidden><h2>How to play</h2>
+ <p>Hold ↑ to pedal and ↓ to brake. Follow the road or turn with ← → to explore freely. WASD works too.</p>
+ <p>From Lake Village, turn left for the shore or right for the high meadow. Use G to return to the road.</p>
+ <p>B parks your bike or brings you back. On foot use F to sit or visit a café. Press E near a guide. Choose 1 or 2 to drink, R to sip.</p>
+ <p>C changes view. H hides the HUD for photos. Tap the scene or press H to return. P pauses. On touchscreens use the on-screen buttons.</p>
+ </div>
+ <div id=settings hidden><h2>Settings</h2>
+ <label>Quality<select id=quality><option>Low</option><option>Medium</option><option>High</option></select></label>
+ <label>Camera sensitivity<input id=sensitivity type=range min=.4 max=2 step=.1></label>
+ <label>Reduce motion<input type=checkbox id=reduce></label>
+ <label>Auto-pedal<input type=checkbox id=auto></label>
+ <label>Enable sound<input type=checkbox id=enabled></label>
+ <label>Nature<input id=nature type=range min=0 max=1 step=.01></label>
+ <label>Tyres & spokes<input id=ride type=range min=0 max=1 step=.01></label>
+ <label>Café hearth<input id=cafe type=range min=0 max=1 step=.01></label></div>
+ <button id=back>Done</button>
+</article>
+<div id=notice role=status hidden></div>
+<script>
+window.gameFailed=function(){
+ document.body.classList.add('loading')
+ document.getElementById('status').textContent='The 3D view could not start. Enable WebGL and hardware acceleration, or try a different browser.'
+ document.getElementById('retry').hidden=false
+}
+window.addEventListener('error',()=>{if(document.body.classList.contains('loading'))gameFailed()})
+
+</script>
+
+<header><div class=brand><canvas id=map width=144 height=144 aria-label="Lake route"></canvas><div><small id=found>ALPINE LOOP</small><span id=area>Lake Village</span></div></div>
+<nav><button id=sound title="Sound"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path id=waves d="m16 10 5 5m0-5-5 5"/></svg></button><button id=view title="Camera (C)"><svg viewBox="0 0 24 24"><path d="M2 7h5l2-3h6l2 3h5v13H2z"/><circle cx=12 cy=13 r=4 /></svg></button><button id=photo title="Photo mode (H)" aria-label="Photo mode"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/><circle cx="12" cy="12" r="3"/></svg></button><button id=pause title="Pause (P)"><svg viewBox="0 0 24 24"><path stroke-width="4" d="M8 6v12m8-12v12"/></svg></button></nav></header>
 <footer><nav class=touch><button data-key=a>←</button><button data-key=d>→</button></nav>
-<section><svg viewBox="0 0 24 24"><path d="M3 18a10 10 0 1 1 18 0M12 14l5-6"/><circle cx=12 cy=14 r=1 /></svg><div><b id=speed>0</b> <em>km/h</em></div><i></i><div><b id=distance>0.00</b> <em>km</em></div><i></i><div title="Road slope"><em>ঢাল </em><b id=grade>0%</b></div></section>
+<section><svg viewBox="0 0 24 24"><path d="M3 18a10 10 0 1 1 18 0M12 14l5-6"/><circle cx=12 cy=14 r=1 /></svg><div><b id=speed>0</b> <em>km/h</em></div><i></i><div><b id=distance>0.00</b> <em>km</em></div><i></i><div><b id=elev>0</b> <em>m</em></div><i></i><div title="Road slope"><b id=grade>0%</b></div></section>
 <nav class=touch><button data-key=s>↓</button><button data-key=w>↑</button></nav></footer>
 <aside><div><kbd>↑</kbd><span>Pedal</span><kbd>←</kbd><kbd>→</kbd><span>Steer</span><kbd>↓</kbd>Brake</div></aside>
-<article hidden><small>ALPINE LOOP</small><h1>Ride paused</h1><button id=resume>Resume</button><button id=reset>Restart ride</button></article>
+
 <style>
 #talk,#conversation{position:absolute;z-index:3;color:#16302e;background:#ddff8e;width:auto;border-radius:28px;font:bold 15px Arial,sans-serif;gap:10px;padding:0 18px;left:50%;transform:translateX(-50%);top:17%;white-space:nowrap}
 #talk kbd{background:#173830;color:white}
@@ -48,8 +94,8 @@ section{padding:14px 22px;gap:13px;font-size:25px;font-variant-numeric:tabular-n
 <small id=place></small>
 <h2><span id=name></span><button id=exit aria-label="বন্ধ করুন">×</button></h2>
 <div id=thread role=log aria-live=polite></div>
-<button id=more>আর কী দেখব?</button>
-<form id=ask><input id=question placeholder="নিজের প্রশ্ন লিখুন…" aria-label="প্রশ্ন" maxlength=320 autocomplete=off required><button id=send aria-label="পাঠান"><svg viewBox="0 0 24 24"><path d="M12 20V4M5 11l7-7 7 7"/></svg></button></form>
+<div id=choices></div>
+<form hidden id=ask><input id=question placeholder="নিজের প্রশ্ন লিখুন…" aria-label="প্রশ্ন" maxlength=320 autocomplete=off required><button id=send aria-label="পাঠান"><svg viewBox="0 0 24 24"><path d="M12 20V4M5 11l7-7 7 7"/></svg></button></form>
 <div id=actions><button id=jump></button><button id=bye>সাইকেল চালাই</button></div>
 </div>
 <style>
@@ -70,4 +116,7 @@ body.resting #breaks:has(#drinknote){padding-top:46px}
 #drinknote{position:absolute;top:0}
 </style>
 <div id=breaks lang=bn></div>
+<style>
+/*APP_STYLE*/
+</style>
 <script>

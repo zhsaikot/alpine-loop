@@ -1,12 +1,14 @@
+import {load,persist} from './progress.mjs'
+import {createMixer} from './audio.js'
+const saveData=load(),opts=saveData.options
 import {replies} from './conversation.js'
 import {advance,road,radius,ground,offset,gradeAt,shore,summit,resetMotion} from './physics.mjs'
 import {atmosphere,textureTerrain,rockTexture,time,dusk} from './scenery.js'
 import {recall} from "./memory.mjs"
 import * as T from 'three'
-const scene=new T.Scene(),cam=new T.PerspectiveCamera(61,1,.035,650),r=new T.WebGLRenderer({antialias:true})
+const scene=new T.Scene(),cam=new T.PerspectiveCamera(61,1,.035,650),r=new T.WebGLRenderer({antialias:opts.quality==='High',powerPreference:'high-performance'})
 document.body.append(r.domElement)
-onresize=()=>{r.setPixelRatio(Math.min(devicePixelRatio,1.6));r.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}
-onresize()
+r.domElement.addEventListener('webglcontextlost',()=>window.gameFailed())
 const V=(...v)=>new T.Vector3(...v),{sin,cos,PI,abs,max,min}=Math,tau=2*PI
 let seed=184
 function rand(){return (seed=seed*16807%2147483647)/2147483647}
@@ -104,7 +106,7 @@ for(let i=0;i<1200;i++){
 // Continuous crags with ridges offset at different altitudes.
 function massif(i,j){
  const a=i*tau/540,b=j/7
- const peak=119+32*sin(11*a)+21*cos(27*a)+12*sin(76*a)+8*cos(143*a)
+ const peak=108+30*sin(11*a)+17*cos(27*a)+7*sin(76*a)+3*cos(143*a)
  const R=417+78*b+sin(19*a)*19+cos(101*a+j*.27)*8
  return V(R*cos(a),-5+peak*b+7*sin(63*a+3*b),-R*sin(a))
 }
@@ -325,28 +327,180 @@ function pedal(angle){
  }
 }
 const $=id=>document.getElementById(id),keys={},panel=document.querySelector('article')
-let t=.006,x=0,v=0,meters=0,mode=0,paused=false,lean=0,ctx,gain,enabled=false
-function toggle(){if(chat){closeChat();return}paused=!paused;panel.hidden=!paused;document.body.classList.toggle("paused",paused);for(let k in keys)keys[k]=false}
-$('pause').onclick=$('resume').onclick=toggle
-$('reset').onclick=()=>{rideAgain();motion.yaw=null;t=.006;met.clear();histories.forEach(h=>h.length=0);x=v=meters=mode=lean=0;toggle()}
-$('view').onclick=()=>mode=(mode+1)%3
-$('sound').onclick=()=>{
- if(!ctx){
- ctx=new AudioContext()
- let buffer=ctx.createBuffer(1,ctx.sampleRate*3,ctx.sampleRate),a=buffer.getChannelData(0)
- for(let i=0;i<a.length;i++)a[i]=rand()*2-1
- let src=ctx.createBufferSource(),f=ctx.createBiquadFilter()
- src.buffer=buffer;src.loop=true;f.frequency.value=625;gain=ctx.createGain();gain.gain.value=0;src.connect(f).connect(gain).connect(ctx.destination);src.start()
- }
- enabled=!enabled;$('waves').setAttribute('d',enabled?'M16 8q4 4 0 8M19 5q6 7 0 14':'m16 10 5 5m0-5-5 5')
+let t=.006,x=0,v=0,meters=0,mode=0,paused=false,lean=0
+let home=true,photo=false,saveAt=0,autoHeld=false,frameTime=0,frames=0,lastScale=1,resetCamera=true
+const touched=new Map(),held=new Set(),discovered=new Set(),mixer=createMixer()
+const route=$('map').getContext('2d')
+const climate={Low:[.78,0,89],Medium:[1.15,1024,145],High:[1.7,2048,218]}
+const viewNames=['Follow','Side','Wide','Handlebar']
+let noticeTimer
+function notify(message){
+ $('notice').textContent=message;$('notice').hidden=false
+ clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('notice').hidden=true,2100)
 }
+function save(){
+ if(!home){
+  const spot=parked||{t,x,yaw:motion.yaw}
+  saveData.journey={...spot,meters,mode,time:time.value,places:[...discovered]}
+ }
+ if(!persist(saveData)&&!save.warned){save.warned=true;notify('Storage unavailable · progress is temporary')}
+}
+function quality(){
+ const [,size]=climate[opts.quality]
+ r.shadowMap.enabled=!!size
+ sun.castShadow=!!size
+ if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}
+ sun.shadow.mapSize.setScalar(size||512)
+ r.shadowMap.needsUpdate=true
+ lastScale=1;resize()
+ document.body.dataset.quality=opts.quality
+}
+function resize(){
+ const dpr=Math.min(devicePixelRatio||1,climate[opts.quality][0])
+ r.setPixelRatio(Math.max(.45,dpr*lastScale));r.setSize(innerWidth,innerHeight)
+ cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()
+ resetCamera=true
+}
+onresize=resize
+quality()
+function syncKeys(){
+ for(const k of ['a','d','w','s'])keys[k]=held.has(k)||[...touched.values()].includes(k)
+}
+function release(){
+ held.clear();touched.clear();syncKeys()
+ for(const b of document.querySelectorAll('[data-key]'))b.classList.remove('active')
+}
+function muteState(){
+ if(opts.sound)mixer.enable()
+ $('enabled').checked=opts.sound
+ $('waves').setAttribute('d',opts.sound?'M16 8q4 4 0 8M19 5q6 7 0 14':'m16 10 5 5m0-5-5 5')
+ if(!opts.sound)mixer.mix(opts,false,0,false,0)
+}
+function menu(name){
+ for(const id of ['settings','pausedMenu','confirm','tutorial'])$(id).hidden=id!==name
+ $('back').hidden=!['settings','tutorial'].includes(name)
+ panel.hidden=!name;panel.scrollTop=0
+ if(name==='settings')for(const [k,val] of Object.entries(opts)){
+  const field=$(k==='sound'?'enabled':k)
+  if(typeof val==='boolean')field.checked=val
+  else field.value=val
+ }
+}
+function toggle(){
+ if(home){menu(null);return}
+ if(chat){closeChat();return}
+ paused=!paused;release()
+ document.body.classList.toggle('paused',paused)
+ menu(paused?'pausedMenu':null)
+ if(paused){save();mixer.mix(opts,false,0,false,0)}
+ else{clock.getDelta();resetCamera=true}
+}
+function start(fresh=false){
+ const j=fresh?null:saveData.journey
+ home=false;paused=false;release();menu(null)
+ document.body.classList.remove('home','paused')
+ rideAgain();motion.yaw=j?.yaw??null
+ t=j?.t??.006;x=j?.x??0;meters=j?.meters??0;mode=j?.mode??0;time.value=j?.time??0
+ v=lean=0;autoHeld=opts.auto;resetCamera=true
+ met.clear();discovered.clear();histories.forEach(h=>h.length=0)
+ for(const id of j?.places||[])discovered.add(id)
+ clock.getDelta();muteState();save()
+}
+$('start').onclick=()=>start()
+$('prefs').onclick=$('options').onclick=()=>menu('settings')
+$('guide').onclick=$('help').onclick=()=>menu('tutorial')
+$('back').onclick=()=>menu(home?null:'pausedMenu')
+$('pause').onclick=$('resume').onclick=toggle
+$('reset').onclick=()=>menu('confirm')
+$('cancel').onclick=()=>menu('pausedMenu')
+$('clear').onclick=()=>start(true)
+$('view').onclick=()=>{
+ mode=(mode+1)%4
+ notify(viewNames[mode]);save()
+}
+$('sound').onclick=()=>{opts.sound=!opts.sound;muteState();save()}
+$('settings').oninput=e=>{
+ const el=e.target,k=el.id==='enabled'?'sound':el.id
+ opts[k]=el.type==='checkbox'?el.checked:el.type==='range'?Number(el.value):el.value
+ if(k==='quality')quality()
+ if(k==='sound')muteState()
+ if(k==='auto')autoHeld=opts.auto
+ save()
+}
+function setPhoto(value){
+ photo=value;release();document.body.classList.toggle('photo',photo)
+ if(photo)mixer.mix(opts,false,0,false,0)
+}
+$('photo').onclick=()=>setPhoto(true)
+r.domElement.onpointerdown=()=>{if(photo)setPhoto(false)}
 const key=e=>({ArrowUp:'w',ArrowDown:'s',ArrowLeft:'a',ArrowRight:'d',' ':'s'})[e.key]||e.key.toLowerCase()
-onkeydown=e=>{if(!chat&&e.key==='Enter'&&e.target.closest('#breaks'))e.preventDefault();if(chat){if(e.key==='Escape'&&!e.isComposing)closeChat();return}if(e.key===' '||e.key.startsWith('Arrow'))e.preventDefault();if(e.repeat)return;if(['b','f','1','2','r','g'].includes(key(e))){e.preventDefault();action(key(e));return}if(key(e)==='e'&&!paused){openChat();return}keys[key(e)]=true;if(['p','escape'].includes(key(e)))toggle();if(key(e)==='c')$('view').click()}
-onkeyup=e=>keys[key(e)]=false
-onblur=()=>{if((v||state==='walk')&&!paused&&!chat)toggle();for(let k in keys)keys[k]=false}
-for(let b of document.querySelectorAll('[data-key]')){
- b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys[b.dataset.key]=true;b.classList.add('active')}
- b.onlostpointercapture=()=>{keys[b.dataset.key]=false;b.classList.remove('active')}
+function down(k){
+ if(k==='s')autoHeld=false
+ if(k==='w'&&opts.auto)autoHeld=true
+}
+onkeydown=e=>{
+ const k=key(e)
+ if(e.isComposing)return
+ if(chat){if(k==='escape')closeChat();return}
+ if(e.repeat)return
+ if(photo){if(['escape','h','p'].includes(k))setPhoto(false);return}
+ if(!panel.hidden){
+  if(k==='escape'||k==='p'){
+   if(!$('confirm').hidden)menu('pausedMenu')
+   else if(!$('back').hidden)$('back').click()
+   else toggle()
+  }
+  return
+ }
+ if(home)return
+ if(e.key===' '||e.key.startsWith('Arrow'))e.preventDefault()
+ if(['b','f','1','2','r','g'].includes(k)){action(k);return}
+ if(k==='e'){openChat();return}
+ if(k==='h'){setPhoto(true);return}
+ if(['p','escape'].includes(k)){toggle();return}
+ if(k==='c')$('view').click()
+ down(k);held.add(k);syncKeys()
+}
+onkeyup=e=>{held.delete(key(e));syncKeys()}
+function loseFocus(){
+ release();save()
+ if(photo)setPhoto(false)
+ if(!home&&!paused&&!chat)toggle()
+ if(chat)mixer.mix(opts,false,0,false,0)
+}
+onblur=loseFocus
+document.addEventListener('visibilitychange',()=>{if(document.hidden)loseFocus()})
+onpagehide=save
+for(const b of document.querySelectorAll('[data-key]')){
+ b.onpointerdown=e=>{
+  if(paused||photo||home||chat)return
+  e.preventDefault();b.setPointerCapture(e.pointerId)
+  const k=b.dataset.key;down(k);touched.set(e.pointerId,k);syncKeys();b.classList.add('active')
+ }
+ b.onpointerup=b.onpointercancel=b.onlostpointercapture=e=>{
+  touched.delete(e.pointerId);syncKeys();b.classList.toggle('active',[...touched.values()].includes(b.dataset.key))
+ }
+ b.oncontextmenu=e=>e.preventDefault()
+}
+function mapUpdate(){
+ const c=route
+ c.clearRect(0,0,144,144)
+ const dot=(a,r,size,color)=>{
+  c.beginPath();c.arc(72+r*cos(a),72-r*sin(a),size,0,tau);c.fillStyle=color;c.fill()
+ }
+ c.beginPath()
+ for(let i=0;i<=128;i++){
+  const a=i*tau/128,d=radius(a)*.2
+  c.lineTo(72+d*cos(a),72-d*sin(a))
+ }
+ c.fillStyle='#466c6a';c.fill();c.lineWidth=4;c.strokeStyle='#f5dfb6';c.stroke()
+ for(let i=0;i<6;i++){
+  const a=i*span+.029
+  dot(a,radius(a)*.2,7,discovered.has(i)?'#ffb85b':'#fff9e9')
+ }
+ const dist=min(63,(radius(t)+x)*.2)
+ dot(t,dist,10,'#081e1a');dot(t,dist,7,'#ff8253')
+ $('found').textContent=discovered.size+' / 6 PLACES'
 }
 const stops=[
  ['Lake Village','মায়া','আমি মায়া। এই লেকের ধারেই বড় হয়েছি। সামনের বাঁকে আমাদের পুরোনো বাতাসকলটা দেখেছ?','বাঁ দিকে নীল জল আর ডান দিকে লাল ছাদ একসঙ্গে দেখতে চাইলে একটু সামনে গিয়ে ক্যামেরা পাল্টাও।'],
@@ -405,13 +559,14 @@ function updatePeople(dt){
   }
  }
  let zone=Math.floor(((t%tau+tau)%tau)/span)%6
+ if(!home&&abs(x)<10&&abs(Math.atan2(sin(t-zone*span-.029),cos(t-zone*span-.029)))<.061)discovered.add(zone)
  $('area').textContent=x<=-33?'Lakeshore':x< -3?'Lake Slope':x>83?'Summit':x>3?'Hillside':stops[zone][0]
  $('talk').hidden=!near
  if(near)$("who").textContent=stops[near.id][1]+' • কথা বলুন'
 }
 function openChat(){
  if(!near||paused||chat||state==='sit'||state==='approach')return
- lastSize="";chat=near;walker.visible=false;bike.visible=false;met.add(chat.id);v=0
+ release();lastSize="";chat=near;walker.visible=false;bike.visible=false;met.add(chat.id);v=0
  for(let k in keys)keys[k]=false
  let [area,name,line]=stops[chat.id]
  $('place').textContent=area+'  ·  '+met.size+'/6'
@@ -423,7 +578,7 @@ function closeChat(){
  activeRequest?.abort();activeRequest=null
  $('question').blur()
  if(chat)chat.mouth.scale.y=.012
- chat=null;walker.visible=state==='walk';bike.visible=true;document.body.classList.remove('chatting')}
+ resetCamera=true;chat=null;walker.visible=state==='walk';bike.visible=true;document.body.classList.remove('chatting')}
 $('talk').onclick=openChat
 $('bye').onclick=closeChat
 // Only the optional game server advertises this endpoint in its HTML.
@@ -540,7 +695,7 @@ function renderChat(){
  cam.lookAt(p.clone().add(V(0,innerWidth<600?.95:1.33,0)))
  if(innerWidth>=600)cam.translateX(.5)
  sky.position.copy(cam.position)
- r.render(scene,cam)
+ renderWorld()
 }
 
 // Six roadside tea stalls, each with its own level terrace.
@@ -636,7 +791,7 @@ function nearest(){
  return {c:result,d:best}
 }
 function change(next){
- state=next;phase=0
+ release();resetCamera=true;state=next;phase=0
  body.visible=next==='ride'
  for(const leg of legs)for(const part of [leg.thigh,leg.shin,leg.sock,leg.shoe])part.visible=body.visible
  walker.visible=next!=='ride';stool.visible=next==='sit'&&!shop;cup.visible=!!drink&&next==='sit'
@@ -651,6 +806,7 @@ function rideAgain(){
  parked=shop=null;v=lean=0;drink='';sip=0;change('ride')
 }
 function action(k){
+ if(home||photo)return
  if(paused||chat)return
  if(k==='g'&&state==='ride'){rideAgain();x=0;controls();return}
  if(k==='b'){
@@ -788,23 +944,95 @@ function onFoot(dt){
  sky.position.copy(cam.position)
  sun.target.position.copy(walker.position);sun.position.copy(walker.position).add(lightVector)
  for(const b of sails)b.rotation.z+=dt*.52
- r.render(scene,cam)
+ renderWorld()
 }
 
+const pov=group(cam)
+scene.add(cam)
+pov.position.set(0,-.304,-.54)
+for(const piece of bars.children)pov.add(piece.clone())
+for(const s of [-1,1]){
+ obj(pov,ball,ink,V(.287*s,0,0),[.062,.053,.082])
+ rod(pov,skin,V(.3*s,-.02,.04),V(.37*s,-.15,.29),.052)
+}
+rod(pov,ink,V(),V(0,-.15,.12),.023)
+const filteredEye=V(),filteredAim=V(),desiredEye=V(),desiredAim=V()
+let viewBlend=0,elapsedReal=0
+function rideCamera(pos,dir,side,dt){
+ const first=mode===3&&!home
+ const factor=opts.reduce?1:1-Math.exp(-dt*6*opts.sensitivity)
+ viewBlend=resetCamera?Number(first):viewBlend+(Number(first)-viewBlend)*factor
+ const portrait=cam.aspect<.8
+ let sideways=[1.32,3.65,.2,0][mode],back=[4.7,1.95,7.5,-.26][mode]
+ if(home){
+  sideways=portrait?1.5:3.58
+  back=portrait?5.6:3.55
+ }
+ const extra=first?1:max(1,Math.sqrt(.86/cam.aspect))
+ if(!home&&abs(x)<3)sideways=min(sideways,max(.35,3.2-x)/extra)
+ desiredEye.copy(dir).multiplyScalar(-back*extra).addScaledVector(side,sideways*extra)
+ desiredEye.y+=home?1.87:first?1.81:mode===2?4.05:2.04
+ desiredAim.copy(dir).multiplyScalar(home?1.1:first?5:mode===1?.35:2.1)
+ desiredAim.y+=home?(portrait?.92:1.53):first?1.12:1.65
+ if(home&&!portrait)desiredAim.addScaledVector(side,-2.3)
+ if(home&&portrait)desiredAim.y-=1.35
+ // Follow relative to the contact patch so the rider stays framed at speed.
+ filteredEye.lerp(desiredEye,resetCamera?1:factor)
+ filteredAim.lerp(desiredAim,resetCamera?1:factor)
+ resetCamera=false
+ cam.position.copy(pos).add(filteredEye)
+ keepAboveGround()
+ cam.lookAt(desiredAim.copy(pos).add(filteredAim))
+ pov.visible=first&&viewBlend>.78
+ pov.rotation.y=-motion.bar
+ pov.position.y=-.29+(opts.reduce?0:body.position.y*.45)
+ bike.visible=viewBlend<.72
+ sky.position.copy(cam.position)
+}
+function renderWorld(){
+ const level=opts.quality,range=climate[level][2]
+ for(const patch of patches){
+  const distance=patch.center.distanceTo(cam.position)-patch.size
+  patch.o.visible=distance<(patch.detail?range*.43:range)
+  patch.o.castShadow=patch.o.visible&&!patch.detail&&distance<35
+ }
+ for(const {g} of cafes)g.visible=g.position.distanceTo(cam.position)<range*.7
+ for(const b of sails)b.parent.visible=b.parent.position.distanceTo(cam.position)<range
+ const mirror=level==='High'&&x<22&&lastScale>.7
+ sky.userData.reflect(r,cam,mirror)
+ r.render(scene,cam)
+}
+function sample(dt){
+ if(dt<=0||dt>2)return
+ frameTime+=dt;frames++
+ if(frameTime<2)return
+ const ms=1000*frameTime/frames
+ document.body.dataset.frameMs=ms.toFixed(1)
+ const scale=ms>40?max(.63,lastScale-.13):ms<19?min(1,lastScale+.05):lastScale
+ if(scale!==lastScale){lastScale=scale;resize()}
+ frameTime=frames=0
+}
 const clock=new T.Clock()
 function run(){
+ if(!document.getElementById('retry').hidden)return
  requestAnimationFrame(run)
- let dt=min(.25,clock.getDelta())
- if(gain)gain.gain.setTargetAtTime(enabled&&!paused?.026+v*.012:0,ctx.currentTime,.09)
- if(paused)return
- time.value+=dt;sunlight();scene.fog.density=x< -3?.0036:.0042
+ const raw=clock.getDelta(),dt=min(.6,raw)
+ if(paused||photo||document.hidden)return
+ if(!home&&!chat)sample(raw)
+ elapsedReal+=dt
+ if(!home&&elapsedReal-saveAt>3){saveAt=elapsedReal;save()}
+ if(!home||!opts.reduce)time.value+=dt
+ sunlight();scene.fog.density=(x< -3?.0036:.00435)+dusk.value*.00072
  updatePeople(dt)
+ pov.visible=false
+ mixer.mix(opts,!home&&!chat,v,abs(x)>2.6,shop?1:max(0,1-abs(nearest().d)/10)*.32*(abs(x)<9))
  if(chat){renderChat();return}
- controls()
+ if(!home){controls();mapUpdate()}
  if(state!=='ride'){onFoot(dt);return}
  Object.assign(motion,{t,x,v,meters})
- advance(motion,dt,keys,blocked)
+ if(!home)advance(motion,dt,autoHeld?{...keys,w:true}:keys,blocked)
  ;({t,x,v,meters}=motion)
+ $('elev').textContent=Math.round(ground(t,x))
  const yaw=motion.yaw??road(t,x).yaw,grade=gradeAt(t,x,yaw)
  const dir=V(-sin(yaw),0,-cos(yaw)),side=V(-dir.z,0,dir.x)
  const pos=point(t,x,.005)
@@ -816,13 +1044,15 @@ function run(){
  tailLight.material.emissiveIntensity=motion.braking?3:.12
  pedal(motion.crank);wheels.forEach(w=>w.rotation.x=-motion.spin)
  dir.y=grade/Math.sqrt(1-grade*grade)*.7
- for(let b of sails)b.rotation.z+=dt*.52
- let offset=mode===1?3.6:mode===2?0:1.76,back=mode===1?1.95:mode===2?6.7:4.55
- let extra=max(1,Math.sqrt(.86/cam.aspect));if(abs(x)<3)offset=min(offset,max(.35,2.95-x)/extra)
- cam.position.copy(pos).addScaledVector(dir,-back*extra).addScaledVector(side,offset*extra);cam.position.y+=mode===2?3.95:2.03
- let target=pos.clone().addScaledVector(dir,mode===1?.35:2.1);target.y+=1.7
- keepAboveGround();cam.lookAt(target);sky.position.copy(cam.position)
+ for(let b of sails)b.rotation.z+=opts.reduce?0:dt*.38
+ rideCamera(pos,dir,side,dt)
  sun.target.position.copy(pos);sun.position.copy(pos).add(lightVector)
- r.render(scene,cam)
+ renderWorld()
+}
+
+if(saveData.journey){
+ $('start').textContent='Continue Journey'
+ $('summary').textContent=(saveData.journey.meters/1000).toFixed(2)+' km ridden  ·  '+saveData.journey.places.length+' of 6 places visited'
 }
 run()
+document.body.classList.remove('loading')
