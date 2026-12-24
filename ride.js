@@ -54,7 +54,17 @@ function flush(shadows=true,ground=false){
  let o=new T.Mesh(geo,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,flatShading:true}))
  if(ground==="rock")rockTexture(o.material);else if(ground)textureTerrain(o.material)
  if(!ground&&geo.boundingSphere.radius<100){
-  patches.push({o,center:geo.boundingSphere.center,size:geo.boundingSphere.radius,detail:!shadows&&geo.boundingSphere.radius<30})
+  const detail=!shadows&&geo.boundingSphere.radius<30
+  patches.push({o,center:geo.boundingSphere.center,size:geo.boundingSphere.radius,detail,shadows})
+  if(detail){
+   o.material.onBeforeCompile=shader=>{
+    shader.uniforms.breeze=time
+    shader.vertexShader='uniform float breeze;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+     #include <begin_vertex>
+     transformed.x+=.021*sin(position.x*2.+position.z+breeze*1.7);
+    `)
+   }
+  }
  }
  o.castShadow=shadows;o.receiveShadow=true;scene.add(o);verts=[];colors=[]
 }
@@ -306,7 +316,7 @@ mats[metal].roughness=.32
 for(const limb of legs)limb.pedal=box(bike,ink,V(),.107,.023,.114)
 function pedal(angle){
  const roughness=abs(x)>2.5?.028:.008
- const vibration=roughness*sin(meters*4.1)*min(1,v/3)
+ const vibration=opts.reduce?0:roughness*sin(meters*4.1)*min(1,v/3)
  body.position.y=vibration-.033*Number(motion.braking&&v>0)
  body.position.x=sin(angle)*.018*motion.cadence/10
  body.rotation.z=-body.position.x*.34
@@ -755,6 +765,12 @@ for(let i=0;i<6;i++){
  obj(g,tube,pine,V(.26,.36,.84),[.06,.72,.06])
  obj(g,tube,pine,V(.26,.045,.84),[.29,.09,.29])
 }
+// Merge the static café structure, keeping textured placards separate.
+for(const {g} of cafes){
+ g.updateMatrixWorld()
+ for(const piece of [...g.children])if(!piece.material?.map)batch.attach(piece)
+ bake()
+}
 const walker=group(),upper=group(walker),joints=[]
 for(const item of [body.children[0],body.children[1],bag]){
  let copy=item.clone();copy.position.sub(V(0,1.08,.16));upper.add(copy)
@@ -943,7 +959,7 @@ function onFoot(dt){
  step+=dt*8*moving;pose(dt,moving)
  sky.position.copy(cam.position)
  sun.target.position.copy(walker.position);sun.position.copy(walker.position).add(lightVector)
- for(const b of sails)b.rotation.z+=dt*.52
+ for(const b of sails)b.rotation.z+=opts.reduce?0:dt*.38
  renderWorld()
 }
 
@@ -983,9 +999,10 @@ function rideCamera(pos,dir,side,dt){
  cam.position.copy(pos).add(filteredEye)
  keepAboveGround()
  cam.lookAt(desiredAim.copy(pos).add(filteredAim))
- pov.visible=first&&viewBlend>.78
+ pov.visible=first&&viewBlend>.71
  pov.rotation.y=-motion.bar
- pov.position.y=-.29+(opts.reduce?0:body.position.y*.45)
+ pov.scale.x=min(1,cam.aspect*.8)
+ pov.position.y=-.246+(opts.reduce?0:body.position.y*.45)
  bike.visible=viewBlend<.72
  sky.position.copy(cam.position)
 }
@@ -994,7 +1011,7 @@ function renderWorld(){
  for(const patch of patches){
   const distance=patch.center.distanceTo(cam.position)-patch.size
   patch.o.visible=distance<(patch.detail?range*.43:range)
-  patch.o.castShadow=patch.o.visible&&!patch.detail&&distance<35
+  patch.o.castShadow=patch.o.visible&&patch.shadows&&distance<35
  }
  for(const {g} of cafes)g.visible=g.position.distanceTo(cam.position)<range*.7
  for(const b of sails)b.parent.visible=b.parent.position.distanceTo(cam.position)<range

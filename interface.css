@@ -87,3 +87,10 @@ section em{font-size:11px}
  #conversation #thread{min-height:65px}
 }
 @media(max-width:360px){#map{display:none}.brand{padding:6px}header button{width:33px;height:33px}}
+@media (max-height:510px) and (min-width:611px){
+ section{position:fixed;top:var(--pad);bottom:auto;left:50%;height:40px}
+}
+@media (max-width:610px) and (max-height:510px){
+ section{position:fixed;bottom:var(--pad);font-size:13px;gap:3px}
+ #talk{top:auto;left:auto;bottom:calc(var(--pad) + 66px)}
+}
