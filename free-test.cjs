@@ -1,30 +1,31 @@
-const {chromium}=require('playwright'),fs=require('fs'),esbuild=require('esbuild')
+// Start with a saved bearing toward the water and use the built game's real controls.
+const {chromium}=require('playwright'),assert=require('node:assert/strict')
 ;(async()=>{
-const b=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox','--enable-unsafe-swiftshader']})
-try{
- const p=await b.newPage({viewport:{width:920,height:560}})
- p.on('console',m=>{if(m.type()==='error')console.error(m.text())})
- const code=fs.readFileSync('ride.js','utf8').replaceAll('r.render(scene,cam)','if(draw)r.render(scene,cam)').replace('requestAnimationFrame(run)','').replace('min(.25,clock.getDelta())','.1').replace('const clock=new','let draw=false;const clock=new')
- const tests=`
- window.check=(k,n)=>{
-  for(let i=0;i<n;i++){draw=i===n-1;run()}
-  return [state,x,t,v,motion.yaw,ground(t,x)]
- }
- `
- const js=esbuild.buildSync({stdin:{contents:code+tests,resolveDir:process.cwd()},bundle:true,write:false}).outputFiles[0].text
- await p.setContent(fs.readFileSync('template.html','utf8')+'</script>')
- await p.evaluate(js)
- async function move(k,n){
-  if(k)await p.keyboard.down(k)
-  const pos=await p.evaluate(n=>window.check('',n),n)
-  console.log(k,pos)
-  if(k)await p.keyboard.up(k)
-  return pos
- }
- await move('a',13);await move('w',130)
- await move('b',1);await move('f',1)
- await p.screenshot({path:'scratch/shore.jpg'})
- await move('b',1);await move('g',1);await move('d',7);await move('w',650)
- await p.screenshot({path:'scratch/hill.jpg'})
-}finally{await b.close()}
+ const b=await chromium.launch({executablePath:process.env.CHROMIUM||'/usr/bin/chromium',args:['--no-sandbox','--enable-unsafe-swiftshader']})
+ try{
+  const p=await b.newPage({viewport:{width:760,height:460}})
+  const errors=[]
+  p.on('pageerror',e=>errors.push(e.message))
+  p.setDefaultTimeout(120000)
+  await p.goto(process.env.GAME_URL||'http://localhost:3010/')
+  await p.evaluate(()=>localStorage.setItem('alpine-loop.v1',JSON.stringify({version:1,journey:{
+   t:.006,x:0,yaw:Math.PI/2,meters:0,places:[0],mode:0,time:1
+  },options:{quality:'Low'}})))
+  await p.reload();await p.click('#start')
+  await p.keyboard.down('ArrowUp')
+  await p.waitForFunction(()=>document.querySelector('#area').textContent==='Lakeshore')
+  await p.keyboard.up('ArrowUp')
+  await p.keyboard.press('b')
+  await p.waitForSelector('body.walking #breaks button')
+  await p.keyboard.press('f')
+  await p.waitForSelector('body.resting #breaks button')
+  assert(!(await p.isVisible('#drinknote')))
+  await p.screenshot({path:'scratch/rest.jpg'})
+  await p.keyboard.press('b')
+  await p.waitForSelector('#speed')
+  await p.keyboard.press('g')
+  await p.waitForFunction(()=>document.querySelector('#area').textContent==='Lake Village')
+  assert.deepEqual(errors,[])
+  console.log('Left road, reached shore, rested, remounted and returned')
+ }finally{await b.close()}
 })()

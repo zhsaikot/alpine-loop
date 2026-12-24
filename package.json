@@ -8,7 +8,9 @@
   "scripts": {
     "start": "node server.mjs",
     "build": "bash build.sh",
-    "test": "node physics-test.mjs"
+    "test": "node physics-test.mjs && node progress-test.mjs",
+    "browser": "node browser-test.cjs",
+    "route": "node route-test.cjs"
   },
   "name": "alpine-loop"
 }

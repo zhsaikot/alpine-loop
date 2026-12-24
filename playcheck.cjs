@@ -6,9 +6,9 @@ try{
  p.on('pageerror',e=>console.error(e))
  p.setDefaultTimeout(60000)
  for(const online of [true,false]){
- if(online)await p.goto('http://localhost:3000/')
+ if(online)await p.goto(process.env.GAME_URL||'http://localhost:3010/')
  else {await p.goto('about:blank');await p.context().setOffline(true);await p.setContent(fs.readFileSync('game/index.html','utf8'))}
- await p.waitForSelector('#breaks button')
+ await p.click('#start'); await p.waitForSelector('#breaks button')
  if(online)await p.keyboard.down('ArrowUp')
  else {const rect=await p.locator('[data-key=w]').boundingBox();await p.mouse.move(rect.x+20,rect.y+20);await p.mouse.down()}
  await p.waitForFunction(()=>+document.querySelector('#speed').textContent>2)
