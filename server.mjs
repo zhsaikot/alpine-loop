@@ -39,7 +39,12 @@ const server=http.createServer(async(req,res)=>{
  const fail=n=>{res.writeHead(n);res.end()}
  if(['GET','HEAD'].includes(req.method)&&['/','/index.html'].includes(req.url.split('?')[0])){
   res.setHeader('Content-Type','text/html; charset=utf-8')
-  return res.end(await readFile('game/index.html'))
+  const html=await readFile('game/index.html','utf8')
+  return res.end(html.replace('<title>', '<meta name="alpine-chat" content="/ask"><title>'))
+ }
+ if(req.method==='GET'&&req.url==='/chat-ready'){
+  res.setHeader('Content-Type','application/json')
+  return res.end(JSON.stringify({ready:Boolean(await chatReady)}))
  }
  if(req.method!=='POST'||req.url!=='/ask'||req.headers['content-type']!=='application/json')return fail(404)
  let data=''

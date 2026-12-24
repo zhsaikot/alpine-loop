@@ -1,3 +1,4 @@
+import {replies} from './conversation.js'
 import {advance,road,radius,ground,offset,gradeAt,shore,summit,resetMotion} from './physics.mjs'
 import {atmosphere,textureTerrain,rockTexture,time,dusk} from './scenery.js'
 import {recall} from "./memory.mjs"
@@ -425,6 +426,13 @@ function closeChat(){
  chat=null;walker.visible=state==='walk';bike.visible=true;document.body.classList.remove('chatting')}
 $('talk').onclick=openChat
 $('bye').onclick=closeChat
+// Only the optional game server advertises this endpoint in its HTML.
+const endpoint=document.querySelector('meta[name=alpine-chat]')?.content
+if(endpoint==='/ask'&&/^https?:$/.test(location.protocol)){
+ fetch('/chat-ready').then(res=>res.ok?res.json():null).then(data=>{
+  if(data?.ready===true)$('ask').hidden=false
+ }).catch(()=>{})
+}
 const histories=stops.map(()=>[])
 let activeRequest=null,speakingUntil=0
 function bubble(text,kind=''){
@@ -441,7 +449,21 @@ function showHistory(){
  messages.forEach((text,i)=>bubble(text,i%2?'mine':''))
  $('question').value=''
  $('send').disabled=false
- $('more').hidden=messages.length>1
+ showChoices(null)
+}
+function showChoices(node){
+ const id=chat.id
+ $('choices').replaceChildren()
+ for(const [q,a,next] of replies(id,node,stops[id][3])){
+  const b=document.createElement('button')
+  b.textContent=q
+  b.onclick=()=>{
+   record(id,q,a);bubble(q,'mine');bubble(a);speakingUntil=performance.now()+2100
+   showChoices(next)
+  }
+  $('choices').append(b)
+ }
+ $('thread').scrollTop=$('thread').scrollHeight
 }
 function record(id,question,answer){
  const log=histories[id]
@@ -451,7 +473,7 @@ function record(id,question,answer){
 $('ask').onsubmit=async e=>{
  e.preventDefault()
  const question=$('question').value.trim()
- if(!chat||!question||activeRequest)return
+ if(!chat||!question||activeRequest||$('ask').hidden)return
  const id=chat.id,request=new AbortController()
  const remembered=recall(histories[id],question)
  if(remembered){
@@ -461,7 +483,7 @@ $('ask').onsubmit=async e=>{
  activeRequest=request
  $('question').value=''
  $('send').disabled=true
- $('more').hidden=true
+
  bubble(question,'mine')
  const reply=bubble('ভাবছি…')
  let answer=''
@@ -483,6 +505,7 @@ $('ask').onsubmit=async e=>{
   record(id,question,answer.trim())
  }catch{
   if(request===activeRequest){
+   $('ask').hidden=true
    reply.className='error'
    reply.textContent='উত্তর আসেনি। অনলাইন গেমে একটু পরে আবার পাঠান।'
    if(!$('question').value)$('question').value=question
@@ -494,11 +517,6 @@ $('ask').onsubmit=async e=>{
  }
 }
 $('exit').onclick=closeChat
-$('more').onclick=()=>{
- const text=$('more').textContent,answer=stops[chat.id][3]
- record(chat.id,text,answer);bubble(text,'mine');bubble(answer)
- $('more').hidden=true;speakingUntil=performance.now()+2200
-}
 $('jump').onclick=()=>{
  rideAgain();motion.yaw=null;let next=.006+(chat.id+1)*span
  t+=((next-t)%tau+tau)%tau;x=lean=0;near=null;$("talk").hidden=true;closeChat()
