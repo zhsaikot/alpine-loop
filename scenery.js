@@ -12,22 +12,26 @@ noise.minFilter=T.LinearMipmapLinearFilter
 noise.magFilter=T.LinearFilter
 noise.needsUpdate=true
 export const time={value:0}
-const uniforms={grain:{value:noise},clock:time}
+export const dusk={value:.8}
+const uniforms={dusk,grain:{value:noise},clock:time}
 const shader=`
  uniform sampler2D grain;
- uniform float clock;
+ uniform float clock,dusk;
  varying vec3 pos;
  float n(vec2 p){return texture2D(grain,p/256.).r;}
  float fbm(vec2 p){return .51*n(p)+.27*n(p*2.23)+.15*n(p*4.67)+.07*n(p*9.63);}
+ vec3 lightDir(){return normalize(vec3(-.32,.64-.45*dusk,-1.));}
  vec3 skyColor(vec3 d){
-  vec3 sun=normalize(vec3(-.48,.39,-1.));
+  vec3 sun=lightDir();
   float glow=max(dot(d,sun),0.);
   vec3 base=mix(vec3(1.,.917,.762),vec3(.18,.53,.845),smoothstep(-.045,.65,d.y));
+  vec3 evening=mix(vec3(1.,.675,.375),vec3(.28,.405,.586),smoothstep(-.02,.61,d.y));
+  base=mix(base,evening,dusk);
   vec2 p=d.xz/max(.03,d.y+.04)*2.35+vec2(clock*.012,0.);
   float cloud=fbm(p+.6*fbm(p*1.3));
-  base=mix(base,mix(vec3(.82,.857,.90),vec3(1.,.997,.94),smoothstep(.52,.8,cloud)),
+  base=mix(base,mix(mix(vec3(.82,.857,.90),vec3(.79,.54,.465),dusk),mix(vec3(1.,.997,.94),vec3(1.,.85,.65),dusk),smoothstep(.52,.8,cloud)),
    smoothstep(.48,.7,cloud)*smoothstep(.01,.23,d.y));
-  return base+vec3(1.,.79,.52)*(.38*pow(glow,21.)+.28*pow(glow,190.)+smoothstep(.9992,.99936,glow));
+  return base+vec3(1.,.79,.52)*(.3*pow(glow,17.)+.29*pow(glow,180.)+smoothstep(.99955,.99965,glow));
  }
 `
 function surface(geo,frag){
@@ -38,6 +42,9 @@ function surface(geo,frag){
 export function atmosphere(scene){
  const sky=surface(new T.SphereGeometry(550,32,24),`void main(){gl_FragColor=vec4(skyColor(normalize(pos)),1.);}`)
  const water=surface(new T.CircleGeometry(290,128).rotateX(-Math.PI/2),`
+ uniform sampler2D mirror;
+ uniform bool hasMirror;
+ uniform mat4 projected;
  void main(){
   vec3 d=normalize(pos-cameraPosition);
   vec2 q=pos.xz*vec2(.95,3.1);
@@ -45,11 +52,38 @@ export function atmosphere(scene){
   vec3 reflected=reflect(d,normalize(vec3(ripple*.15,1.,ripple*.21)));
   float fresnel=pow(1.-abs(d.y),3.);
   vec3 col=mix(vec3(.072,.47,.477),vec3(.15,.67,.654),fbm(pos.xz*.157)+ripple*.36);
-  col=mix(col,skyColor(reflected),.12+.6*fresnel);
-  float shine=max(dot(reflected,normalize(vec3(-.48,.39,-1.))),0.);
+  vec3 env=skyColor(reflected);
+  vec4 uv=projected*vec4(pos,1.);
+  vec2 st=uv.xy/uv.w*.5+.5+vec2(.008,.038)*ripple;
+  if(hasMirror&&all(greaterThan(st,vec2(0.)))&&all(lessThan(st,vec2(1.))))
+   env=mix(env,texture2D(mirror,st).rgb,.78);
+  col=mix(col,env,.24+.63*fresnel);
+  float shine=max(dot(reflected,lightDir()),0.);
   col+=vec3(1.,.92,.69)*pow(shine,160.)*.53;
-  gl_FragColor=vec4(mix(col,vec3(.81,.89,.89),smoothstep(65.,270.,length(pos-cameraPosition))),1.);
+  gl_FragColor=vec4(mix(col,mix(vec3(.77,.86,.87),vec3(.99,.77,.58),dusk),smoothstep(65.,270.,length(pos-cameraPosition))),1.);
  }`)
+ const target=new T.WebGLRenderTarget(384,224)
+ const mirrorCam=new T.PerspectiveCamera(),projected=new T.Matrix4()
+ Object.assign(uniforms,{mirror:{value:null},projected:{value:projected},hasMirror:{value:false}})
+ let last=-10
+ sky.userData.reflect=(r,cam,enabled)=>{
+  uniforms.hasMirror.value=enabled
+  if(!enabled||time.value-last<.15)return
+  last=time.value
+  mirrorCam.copy(cam)
+  mirrorCam.position.y*=-1
+  const look=cam.getWorldDirection(new T.Vector3())
+  look.y*=-1
+  mirrorCam.lookAt(look.add(mirrorCam.position))
+  mirrorCam.updateMatrixWorld()
+  projected.multiplyMatrices(mirrorCam.projectionMatrix,mirrorCam.matrixWorldInverse)
+  water.visible=false;sky.visible=false
+  const bg=scene.background,shadows=r.shadowMap.autoUpdate
+  scene.background=scene.fog.color;r.shadowMap.autoUpdate=false
+  r.setRenderTarget(target);r.render(scene,mirrorCam);r.setRenderTarget(null)
+  scene.background=bg;r.shadowMap.autoUpdate=shadows
+  water.visible=true;sky.visible=true;uniforms.mirror.value=target.texture
+ }
  scene.add(sky,water)
  return sky
 }
@@ -65,10 +99,10 @@ export function textureTerrain(material){
    float fine=texture2D(grain,p*.245).r-.5;
    float small=texture2D(grain,p*.041).r-.5;
    float broad=texture2D(grain,p*.0035).r-.5;
-   float meadow=smoothstep(2.6,3.,lateral+.26*small+.29*broad);
+   float meadow=smoothstep(2.35,3.12,lateral+.63*small+.79*broad+.31*fine);
    float track=smoothstep(.08,.54,abs(lateral-.93+.14*broad));
-   vec3 soil=mix(vec3(.52,.327,.17),vec3(.40,.225,.106),track);
-   vec3 grass=mix(vec3(.12,.26,.052),vec3(.37,.45,.106),.53+broad+small*.26);
+   vec3 soil=mix(vec3(.51,.326,.177),vec3(.325,.192,.104),track);
+   vec3 grass=mix(vec3(.065,.17,.076),vec3(.35,.415,.105),.53+broad+small*.26);
    diffuseColor.rgb=mix(mix(soil,grass,meadow),vec3(.72,.55,.31),1.-smoothstep(-38.,-33.,crossRoad+1.8*broad))*(1.+.45*fine+.23*small+.2*broad);
   `)
  }
@@ -83,7 +117,7 @@ export function rockTexture(material){
    vec2 p=(ridge.xz+vec2(.32,-.13)*ridge.y)/256.;
    float crag=texture2D(grain,p*.28).r-.5;
    float detail=texture2D(grain,p*1.4).r-.5;
-   float snow=smoothstep(61.,74.,ridge.y+crag*24.+detail*14.);
+   float snow=smoothstep(84.,103.,ridge.y+crag*41.+detail*21.);
    diffuseColor.rgb=mix(vec3(.105,.15,.166),vec3(.9,.94,.97),snow)*(1.+.48*crag+.32*detail);
   `)
  }

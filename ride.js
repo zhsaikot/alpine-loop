@@ -1,5 +1,5 @@
 import {advance,road,radius,ground,offset,gradeAt,shore,summit,resetMotion} from './physics.mjs'
-import {atmosphere,textureTerrain,rockTexture,time} from './scenery.js'
+import {atmosphere,textureTerrain,rockTexture,time,dusk} from './scenery.js'
 import {recall} from "./memory.mjs"
 import * as T from 'three'
 const scene=new T.Scene(),cam=new T.PerspectiveCamera(61,1,.035,650),r=new T.WebGLRenderer({antialias:true})
@@ -12,7 +12,18 @@ function rand(){return (seed=seed*16807%2147483647)/2147483647}
 const pick=a=>a[Math.floor(rand()*a.length)]
 scene.fog=new T.FogExp2(0xd9e6eb,.00565)
 const sky=atmosphere(scene)
-scene.add(new T.HemisphereLight(0xe3f3ff,0xffdbac,1.54))
+const ambient=new T.HemisphereLight(0xe3f3ff,0xffdbac,1.54)
+scene.add(ambient)
+const lightVector=V()
+function sunlight(){
+ const f=dusk.value=.5+.5*cos(time.value*.016+.83)
+ sun.color.setRGB(1,.9-.39*f,.73-.49*f)
+ sun.intensity=2.45+.87*f
+ ambient.color.setRGB(.75-.17*f,.86-.27*f,1-.21*f)
+ ambient.intensity=1.5-.23*f
+ scene.fog.color.setRGB(.73+.23*f,.84-.23*f,.91-.53*f)
+ lightVector.set(-14,28-19*f,-44)
+}
 let sun=new T.DirectionalLight(0xffebcb,2.35)
 scene.add(sun,sun.target);sun.castShadow=r.shadowMap.enabled=true
 r.shadowMap.type=T.PCFSoftShadowMap
@@ -32,12 +43,16 @@ function tri(a,b,c,col){
  let k=new T.Color(col)
  for(let v of [a,b,c]){verts.push(...v);colors.push(...k)}
 }
+const patches=[]
 function flush(shadows=true,ground=false){
  let geo=new T.BufferGeometry()
  geo.setAttribute('position',new T.Float32BufferAttribute(verts,3));geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
  geo.computeVertexNormals();geo.computeBoundingSphere()
  let o=new T.Mesh(geo,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,flatShading:true}))
  if(ground==="rock")rockTexture(o.material);else if(ground)textureTerrain(o.material)
+ if(!ground&&geo.boundingSphere.radius<100){
+  patches.push({o,center:geo.boundingSphere.center,size:geo.boundingSphere.radius,detail:!shadows&&geo.boundingSphere.radius<30})
+ }
  o.castShadow=shadows;o.receiveShadow=true;scene.add(o);verts=[];colors=[]
 }
 let batch=group()
@@ -85,19 +100,18 @@ for(let i=0;i<1200;i++){
  }
  if(i%50===49)flush(false,true)
 }
-for(let i=0;i<90;i++){
- let t=i*tau/90,h=80+rand()*85,R=492+rand()*36
- let peak=V(R*cos(t),h,-R*sin(t)),base=[],snow=[]
- for(let j=0;j<10;j++){
- let a=j*tau/10
- base.push(V(peak.x+cos(a)*85,-6,peak.z+sin(a)*85))
- snow.push(peak.clone().lerp(base[j],.14+rand()*.22))
- }
- for(let j=0;j<10;j++){
- let k=(j+1)%10,c=pick([0x637880,0x4e6568,0x536b72])
- tri(peak,snow[k],snow[j],0xfffafa);tri(snow[j],snow[k],base[k],c);tri(base[k],base[j],snow[j],c)
- }
+// Continuous crags with ridges offset at different altitudes.
+function massif(i,j){
+ const a=i*tau/540,b=j/7
+ const peak=119+32*sin(11*a)+21*cos(27*a)+12*sin(76*a)+8*cos(143*a)
+ const R=417+78*b+sin(19*a)*19+cos(101*a+j*.27)*8
+ return V(R*cos(a),-5+peak*b+7*sin(63*a+3*b),-R*sin(a))
 }
+for(let i=0;i<540;i++)for(let j=0;j<7;j++){
+ const a=massif(i,j),b=massif(i+1,j),c=massif(i+1,j+1),d=massif(i,j+1)
+ tri(a,b,c,white);tri(a,c,d,white)
+}
+for(let i=0;i<1080;i++)rand()
 flush(false,"rock")
 function tree(p,h,forest=false){
  // Leave a clearing up the ridge near each village.
@@ -105,14 +119,27 @@ function tree(p,h,forest=false){
  if(r>radius(a)+3&&abs(sin(3*a))<.062)return
  obstacle(p,.39+.048*h)
  let g=group(batch);g.position.copy(p);g.scale.setScalar(h)
- obj(g,tube,wood,V(0,.22,0),[.046,.6,.046])
- if(rand()<(forest?.98:.55)){
- for(let j=0;j<5;j++){
-  const w=.237-j*.033
-  obj(g,cone,[0x193f32,0x204d39,0x23543b,0x305b3a,0x427046][j],V(0,.35+j*.145,0),[w,.48-j*.036,w]).rotation.y=rand()*3
- }
+ obj(g,tube,0x573827,V(0,.22,0),[.026,.6,.026])
+ if(rand()<(forest?.98:.73)){
+  const tint=pick([0x204936,0x33563b,0x234b42,0x486339])
+  for(let j=0;j<6;j++){
+   const w=(.222-j*.028)*h,base=.166+j*.134
+   const col=new T.Color(tint).multiplyScalar(.58+j*.16)
+   const top=p.clone().add(V(0,(base+.32-j*.024)*h,0))
+   const edge=[]
+   for(let k=0;k<14;k++){
+    const a=k*tau/14+j*2.1,length=w*(k%2?.67:1)*(.87+.25*rand())
+    edge.push(p.clone().add(V(cos(a)*length,h*(base+rand()*.069+(k%2?.06:0)),sin(a)*length)))
+   }
+   for(let k=0;k<14;k++)tri(top,edge[(k+1)%14],edge[k],col)
+  }
  }else{
- for(let j=-1;j<=1;j++)obj(g,ball,pick([0x477a31,0x6e933c,0x426c29,0x92aa42]),V(j*.19,.73-abs(j)*.15,j*.08),[.31,.36,.31])
+  const leaf=pick([0x799241,0x969837,0x94762c,0x66823e])
+  for(let j=0;j<5;j++){
+   const a=j*2.4,tip=V(cos(a)*.16,.49+j*.075,sin(a)*.16)
+   rod(g,wood,V(0,.23,0),tip,.013)
+   obj(g,ball,leaf,tip,[.23,.245,.214]).rotation.y=a
+  }
  }
 }
 let sails=[]
@@ -131,8 +158,13 @@ function house(t,x,mill){
  }else{
  box(g,white,V(0,2,0),5,4,4)
  for(let j of [-1,1]){
- box(g,0xba412b,V(j*1.36,4.8,0),3.5,.26,5).rotation.z=-j*.61
- box(g,0x335269,V(j*1.45,2.85,2.02),1,.96,.1)
+ box(g,0x873e2c,V(j*1.36,4.8,0),3.5,.26,5).rotation.z=-j*.61
+ box(g,0x643d28,V(j*2.35,2,2.03),.16,4,.14)
+ box(g,0x643d28,V(0,3.75,2.08),4.95,.21,.18)
+ for(let side of [-1,1])box(g,0x2a5145,V(j*1.45+side*.67,2.85,2.08),.28,1.13,.12)
+ box(g,wood,V(j*1.45,2.2,2.17),1.32,.2,.3)
+ box(g,wood,V(j*1.45,2.85,2.12),1,.085,.11)
+ box(g,0xffc170,V(j*1.45,2.85,2.02),1,.96,.1)
  box(g,wood,V(j*1.45,2.85,2.1),.09,1,.1)
  }
  box(g,wood,V(0,2.2,2.02),1,2.5,.1)
@@ -169,7 +201,7 @@ for(let i=0;i<48;i++){
  }
  bake()
  // Clumps along the road shoulder, with darker roots and pale seed heads.
- for(let j=0;j<200;j++){
+ for(let j=0;j<300;j++){
   const a=t+rand()*tau/48,x=(rand()<.5?-1:1)*(2.79+rand()**2*3.75)
   if(i%8===0&&x>0&&abs(a-t-.042)<.017)continue
   const base=point(a,x,-.036)
@@ -201,7 +233,7 @@ for(let i=0;i<48;i++){
  }
  bake(false)
 }
-const bike=group(),red=0xf04420,metal=0xc5d4cf,skin=0xb96c43,ink=0x141d29
+const bike=group(),red=0xae321c,metal=0xc5d4cf,skin=0xb96c43,ink=0x141d29
 let wheels=[],legs=[];const fork=group(bike);fork.position.set(0,.36,-.55)
 for(let s of [-1,1]){
  let hub=V(0,.36,s*.55),wheel=group(s<0?fork:bike);if(s>0)wheel.position.copy(hub);wheels.push(wheel)
@@ -218,7 +250,22 @@ let crank=V(0,.33,0),seat=V(0,.84,.15),stem=V(0,.88,-.39)
 for(let [a,b] of [[seat,crank],[seat,stem],[stem,crank],[stem,V(0,.74,-.43)]])rod(bike,red,a,b,.029)
 rod(bike,metal,seat,V(0,.98,.18),.024)
 obj(bike,ball,ink,V(0,.98,.16),[.15,.057,.2])
-rod(bike,ink,stem,V(0,1,-.49),.025);rod(bike,ink,V(-.35,1,-.49),V(.35,1,-.49),.022)
+rod(bike,ink,stem,V(0,1,-.49),.025);const bars=group(bike)
+bars.position.set(0,1,-.49)
+rod(bars,metal,V(-.36,0,0),V(.36,0,0),.016)
+for(const s of [-1,1]){
+ rod(bars,ink,V(.228*s,0,0),V(.37*s,0,0),.026)
+ rod(bars,ink,V(.21*s,0,0),V(.31*s,-.045,-.067),.009)
+ rod(bike,metal,V(s*.063,.53,-.496),V(s*.063,.655,-.455),.022)
+}
+box(bars,ink,V(0,.022,0),.085,.038,.118)
+box(bars,0xbcd7cb,V(0,.043,0),.071,.004,.086)
+for(const y of [.28,.39])rod(bike,ink,V(.082,y,.55),V(.082,y-(y===.28?.04:-.04),0),.007)
+obj(bike,tube,metal,crank,[.104,.025,.104]).rotation.z=PI/2
+const bottle=group(bike);bottle.position.set(0,.517,-.058);bottle.rotation.x=-.54
+obj(bottle,tube,white,V(),[.047,.18,.047])
+obj(bottle,tube,0x22635a,V(0,.1,0),[.035,.038,.035])
+const arms=[]
 const tailLight=obj(bike,ball,red,V(0,.875,.22),[.055,.03,.035])
 tailLight.material=tailLight.material.clone()
 tailLight.material.emissive.set(0xff2004)
@@ -226,7 +273,7 @@ const motion=resetMotion()
 
 const body=group(bike)
 obj(body,ball,dark,V(0,1.08,.16),[.205,.17,.21])
-obj(body,ball,0xee4821,V(0,1.36,-.004),[.266,.41,.185]).rotation.x=-.56
+obj(body,ball,0xcf491b,V(0,1.36,-.004),[.266,.41,.185]).rotation.x=-.56
 rod(body,skin,V(0,1.54,-.14),V(0,1.74,-.23),.085)
 obj(body,ball,skin,V(0,1.794,-.261),[.145,.188,.155])
 obj(body,ball,0x402923,V(0,1.727,-.32),[.142,.124,.127])
@@ -239,18 +286,40 @@ box(bag,0x27616b,V(0,-.045,.095),.31,.216,.065)
 box(bag,0xd99848,V(0,.03,.135),.09,.055,.012)
 for(let s of [-1,1]){
  let shoulder=V(.21*s,1.55,-.125),elbow=V(.32*s,1.295,-.221),hand=V(.3*s,1,-.49)
- rod(body,0xf55222,shoulder,elbow,.089);obj(body,ball,0xf55222,shoulder,[.108,.103,.1])
- rod(body,skin,elbow,hand,.061);obj(body,ball,ink,hand,[.067,.067,.085])
+ const sleeve=rod(body,0xe35a26,shoulder,elbow,.089);obj(body,ball,0xe35a26,shoulder,[.108,.103,.1])
+ arms.push({s,sleeve,shoulder,forearm:rod(body,skin,elbow,hand,.061),glove:obj(body,ball,ink,hand,[.067,.067,.085])})
  rod(body,ink,V(s*.14,1.6,-.08),V(s*.14,1.55,.16),.029)
  let hip=V(s*.121,1.065,.14)
  legs.push({s,hip,thigh:rod(bike,dark,hip,V(),.097),shin:rod(bike,skin,hip,V(),.06),sock:rod(bike,white,hip,V(),.057),shoe:obj(bike,ball,ink,V(),[.079,.065,.143]),arm:rod(bike,metal,crank,V(),.018)})
 }
 function link(o,a,b){let d=b.clone().sub(a);o.position.copy(a).lerp(b,.5);o.scale.y=d.length();o.quaternion.setFromUnitVectors(V(0,1,0),d.normalize())}
+for(const x of [-.146,.146]){
+ box(bag,0xbd8250,V(x,0,.105),.021,.389,.03)
+ box(bag,0xe2c790,V(x,-.08,.118),.036,.05,.014)
+}
+box(bag,0xffdf94,V(0,-.114,.134),.205,.016,.011)
+mats[metal].metalness=.53
+mats[metal].roughness=.32
+for(const limb of legs)limb.pedal=box(bike,ink,V(),.107,.023,.114)
 function pedal(angle){
- for(let {s,hip,thigh,shin,sock,shoe,arm} of legs){
+ const roughness=abs(x)>2.5?.028:.008
+ const vibration=roughness*sin(meters*4.1)*min(1,v/3)
+ body.position.y=vibration-.033*Number(motion.braking&&v>0)
+ body.position.x=sin(angle)*.018*motion.cadence/10
+ body.rotation.z=-body.position.x*.34
+ bars.rotation.y=-motion.bar
+ bars.position.y=1+vibration*.55
+ for(const {s,sleeve,shoulder,forearm,glove} of arms){
+  const grip=V(.31*s,0,0).applyQuaternion(bars.quaternion).add(bars.position).sub(body.position)
+  const elbow=V(.305*s,1.302,-.218+grip.z*.045)
+  link(sleeve,shoulder,elbow);link(forearm,elbow,grip);glove.position.copy(grip)
+ }
+
+ for(let {s,hip,thigh,shin,sock,shoe,arm,pedal} of legs){
  let foot=V(.142*s,.403+s*.17*cos(angle),-.17*s*sin(angle)+.039)
  let d=foot.clone().sub(hip),k=hip.clone().lerp(foot,.5).addScaledVector(V(0,-d.z,d.y).normalize(),Math.sqrt(max(.001,.46**2-d.lengthSq()/4)))
  link(thigh,hip,k);link(shin,k,foot);link(sock,foot,foot.clone().lerp(k,.39));shoe.position.copy(foot)
+ pedal.position.copy(foot).add(V(0,-.065,-.04))
  link(arm,V(s*.09,.33,0),foot.clone().add(V(0,-.065,-.04)))
  }
 }
@@ -699,7 +768,7 @@ function onFoot(dt){
  }
  step+=dt*8*moving;pose(dt,moving)
  sky.position.copy(cam.position)
- sun.target.position.copy(walker.position);sun.position.copy(walker.position).add(V(-21,24,-36))
+ sun.target.position.copy(walker.position);sun.position.copy(walker.position).add(lightVector)
  for(const b of sails)b.rotation.z+=dt*.52
  r.render(scene,cam)
 }
@@ -710,7 +779,7 @@ function run(){
  let dt=min(.25,clock.getDelta())
  if(gain)gain.gain.setTargetAtTime(enabled&&!paused?.026+v*.012:0,ctx.currentTime,.09)
  if(paused)return
- time.value+=dt;scene.fog.density=x< -3?.0038:.00485
+ time.value+=dt;sunlight();scene.fog.density=x< -3?.0036:.0042
  updatePeople(dt)
  if(chat){renderChat();return}
  controls()
@@ -735,7 +804,7 @@ function run(){
  cam.position.copy(pos).addScaledVector(dir,-back*extra).addScaledVector(side,offset*extra);cam.position.y+=mode===2?3.95:2.03
  let target=pos.clone().addScaledVector(dir,mode===1?.35:2.1);target.y+=1.7
  keepAboveGround();cam.lookAt(target);sky.position.copy(cam.position)
- sun.target.position.copy(pos);sun.position.copy(pos).add(V(-21,24,-36))
+ sun.target.position.copy(pos);sun.position.copy(pos).add(lightVector)
  r.render(scene,cam)
 }
 run()
