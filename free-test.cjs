@@ -7,11 +7,10 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict')
   const errors=[]
   p.on('pageerror',e=>errors.push(e.message))
   p.setDefaultTimeout(120000)
-  await p.goto(process.env.GAME_URL||'http://localhost:3010/')
-  await p.evaluate(()=>localStorage.setItem('alpine-loop.v1',JSON.stringify({version:1,journey:{
+  await p.addInitScript(()=>localStorage.setItem('alpine-loop.v1',JSON.stringify({version:1,journey:{
    t:.006,x:0,yaw:Math.PI/2,meters:0,places:[0],mode:0,time:1
   },options:{quality:'Low'}})))
-  await p.reload();await p.click('#start')
+  await p.goto(process.env.GAME_URL||'http://localhost:3010/');await p.waitForSelector('#start');assert.equal(await p.innerText('#start'),'Continue Journey');await p.click('#start')
   await p.keyboard.down('ArrowUp')
   await p.waitForFunction(()=>document.querySelector('#area').textContent==='Lakeshore')
   await p.keyboard.up('ArrowUp')

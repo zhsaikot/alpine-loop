@@ -473,14 +473,14 @@ onkeydown=e=>{
 }
 onkeyup=e=>{held.delete(key(e));syncKeys()}
 function loseFocus(){
- release();save()
+ release();if(!home)save()
  if(photo)setPhoto(false)
  if(!home&&!paused&&!chat)toggle()
  if(chat)mixer.mix(opts,false,0,false,0)
 }
 onblur=loseFocus
 document.addEventListener('visibilitychange',()=>{if(document.hidden)loseFocus()})
-onpagehide=save
+onpagehide=()=>{if(!home)save()}
 for(const b of document.querySelectorAll('[data-key]')){
  b.onpointerdown=e=>{
   if(paused||photo||home||chat)return
@@ -807,7 +807,7 @@ function nearest(){
  return {c:result,d:best}
 }
 function change(next){
- release();resetCamera=true;state=next;phase=0
+ release();resetCamera=true;state=next;phase=0;bike.visible=true
  body.visible=next==='ride'
  for(const leg of legs)for(const part of [leg.thigh,leg.shin,leg.sock,leg.shoe])part.visible=body.visible
  walker.visible=next!=='ride';stool.visible=next==='sit'&&!shop;cup.visible=!!drink&&next==='sit'

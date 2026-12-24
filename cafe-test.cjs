@@ -4,7 +4,7 @@ const b=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sa
 try{
  const p=await b.newPage({viewport:{width:880,height:540}})
  p.setDefaultTimeout(90000)
- p.on('pageerror',e=>console.log(e.message))
+ const errors=[];p.on('pageerror',e=>errors.push(e.message))
  await p.goto(process.env.GAME_URL||'http://localhost:3010/')
  const snap=async name=>p.screenshot({path:'scratch/'+name+'.jpg'})
  await p.click('#start'); await p.waitForSelector('#breaks button')
@@ -22,6 +22,7 @@ try{
  await p.waitForFunction(()=>document.querySelector('#drinknote').textContent.includes('কফি •'))
  await snap('coffee')
  await p.keyboard.press('f');await p.keyboard.press('b')
+ await p.waitForSelector('#speed');assert.deepStrictEqual(errors,[])
  console.log(await p.innerText('#breaks'))
 }finally{await b.close()}
 })()
