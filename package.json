@@ -1,0 +1,14 @@
+{
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "node-llama-cpp": "^3.22.5",
+    "playwright": "^1.66.1",
+    "three": "^0.160.0"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "build": "bash build.sh",
+    "test": "node physics-test.mjs"
+  },
+  "name": "alpine-loop"
+}

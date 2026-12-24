@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict'
+import {advance,resetMotion,road} from './physics.mjs'
+const start=(t=.006,v=0)=>({...resetMotion(),t,x:0,meters:0,v})
+const ride=(q,time,keys={},fps=60)=>{
+ for(let i=0;i<Math.round(time*fps);i++)advance(q,1/fps,keys)
+ return q
+}
+const up=Array.from({length:600},(_,i)=>i*.01).find(t=>road(t,0).grade>.075)
+assert(ride(start(up,5),1).v<5)
+assert(ride(start(.006,5),1).v>5)
+const flat=ride(start(.006,8),2,{s:true})
+assert.equal(flat.v,0)
+assert.equal(ride(flat,2).v,0)
+const a=ride(start(),5,{w:true},30),b=ride(start(),5,{w:true},120)
+assert(Math.abs(a.meters-b.meters)<.001)
+ride(a,.45,{d:true})
+assert(a.x>0&&a.yaw<road(a.t,a.x).yaw&&a.roll>0)
+ride(a,2)
+assert(a.x>3)
+const crank=a.crank;ride(a,1);assert(Math.abs(crank-a.crank)<.0001)
+const bank=start()
+ride(bank,1.3,{a:true});ride(bank,14,{w:true})
+assert(bank.x>=-39.4&&bank.x< -39&&bank.v===0)
+const climb=start()
+ride(climb,.7,{d:true});ride(climb,80,{w:true})
+assert(climb.x>100&&climb.x<=109)
+ride(climb,1.95,{a:true});ride(climb,36,{w:true})
+assert(climb.x<0)
+const loop=start()
+for(let i=0;i<3000&&loop.t<2*Math.PI+.006;i++)advance(loop,.125,{w:true})
+assert(loop.t>=2*Math.PI+.006)
+console.log('Grade, braking, rolling, steering, frame-rate independence and loop passed',loop.meters)

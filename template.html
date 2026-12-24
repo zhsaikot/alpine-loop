@@ -1,0 +1,73 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1,user-scalable=no"><title>Alpine Loop • Free Ride</title>
+<style>
+*{box-sizing:border-box;user-select:none;touch-action:none}body{margin:0;overflow:hidden;font:600 14px Arial,sans-serif;color:white;background:#85d5fa}canvas{display:block}header,footer,nav,section,button,aside,.brand{display:flex;align-items:center}header,footer,aside{position:absolute;left:3%;right:3%;justify-content:space-between}header{top:4%}footer,aside{bottom:5%}button,.brand,section,aside div,article{background:#102e30dc;backdrop-filter:blur(12px);box-shadow:0 3px 16px #11282425;border:1px solid #ffffff38;border-radius:22px}button{color:white;width:46px;height:46px;cursor:pointer;justify-content:center;border-radius:50%}button:hover,button.active{background:#20655c}svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}nav,aside div,.brand{gap:10px}.brand{padding:9px 19px 9px 10px;font-size:19px;letter-spacing:-.5px}.brand svg{background:#dcfa86;color:#193634;border-radius:50%;width:40px;height:40px;padding:6px}small{display:block;font:bold 10px Arial;letter-spacing:2px;color:#dcfa86;margin-bottom:3px}
+section{padding:14px 22px;gap:13px;font-size:25px;font-variant-numeric:tabular-nums}section svg{color:#dcfa86;width:25px;height:25px}em{font:600 12px Arial;color:#dcece8}i{height:25px;border-left:1px solid #ffffff48;margin:0 5px}aside{justify-content:flex-end;left:auto}aside div{display:flex;align-items:center;padding:12px 17px;border-radius:16px;font-size:13px}kbd{border:1px solid #ffffff85;padding:4px 6px;border-radius:6px}aside span{margin-right:6px}article{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);padding:30px;text-align:center;width:270px}article button{width:100%;border-radius:24px;margin-top:12px;font-weight:bold}#resume{color:#153534;background:#dcfa86}[hidden],.touch{display:none}
+@media(pointer:coarse),(max-width:850px){aside{display:none}.touch{display:flex;gap:6px}.touch button{height:54px;width:54px;font-size:22px}section{position:absolute;left:50%;transform:translateX(-50%);padding:8px 13px;font-size:18px;gap:6px}section svg{display:none}.brand{font-size:15px;padding:6px 12px 6px 6px}.brand svg{width:32px;height:32px}nav{gap:5px}button{width:40px;height:40px}}
+@media(max-width:520px){section{bottom:68px;white-space:nowrap}}
+</style>
+<header><div class=brand><svg viewBox="0 0 24 24"><path d="M2 19 10 5l4 7 3-5 6 12H2M7 11l3 2 2-3"/></svg><div><small>ALPINE LOOP</small><span id=area>Lake Village</span></div></div>
+<nav><button id=sound title="Sound"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path id=waves d="m16 10 5 5m0-5-5 5"/></svg></button><button id=view title="Camera (C)"><svg viewBox="0 0 24 24"><path d="M2 7h5l2-3h6l2 3h5v13H2z"/><circle cx=12 cy=13 r=4 /></svg></button><button id=pause title="Pause (P)"><svg viewBox="0 0 24 24"><path stroke-width="4" d="M8 6v12m8-12v12"/></svg></button></nav></header>
+<footer><nav class=touch><button data-key=a>←</button><button data-key=d>→</button></nav>
+<section><svg viewBox="0 0 24 24"><path d="M3 18a10 10 0 1 1 18 0M12 14l5-6"/><circle cx=12 cy=14 r=1 /></svg><div><b id=speed>0</b> <em>km/h</em></div><i></i><div><b id=distance>0.00</b> <em>km</em></div><i></i><div title="Road slope"><em>ঢাল </em><b id=grade>0%</b></div></section>
+<nav class=touch><button data-key=s>↓</button><button data-key=w>↑</button></nav></footer>
+<aside><div><kbd>↑</kbd><span>Pedal</span><kbd>←</kbd><kbd>→</kbd><span>Steer</span><kbd>↓</kbd>Brake</div></aside>
+<article hidden><small>ALPINE LOOP</small><h1>Ride paused</h1><button id=resume>Resume</button><button id=reset>Restart ride</button></article>
+<style>
+#talk,#conversation{position:absolute;z-index:3;color:#16302e;background:#ddff8e;width:auto;border-radius:28px;font:bold 15px Arial,sans-serif;gap:10px;padding:0 18px;left:50%;transform:translateX(-50%);top:17%;white-space:nowrap}
+#talk kbd{background:#173830;color:white}
+#conversation{display:none;white-space:normal;transform:translateY(-50%);top:50%;left:auto;right:5%;background:#102e30f5;color:white;border-radius:22px;width:min(360px,44vw);padding:22px;line-height:1.55;font-weight:400;box-shadow:0 8px 30px #0003}
+.chatting #conversation{display:block}
+.chatting :is(header,footer,aside,#talk),.paused #talk{display:none}
+#conversation h2{margin:8px 0}#conversation p{margin:0 0 16px}#conversation button{font-weight:bold;width:100%;border-radius:16px;margin-top:7px;height:40px}#bye{background:#ddff8e;color:#16302e}
+@media(max-width:599px){#conversation{top:auto;transform:none;bottom:2%;right:4%;width:92%;padding:15px;max-height:65vh;overflow:auto;touch-action:pan-y}#talk{top:14%}#conversation *{touch-action:pan-y}}
+@media(max-height:530px){#conversation{max-height:96vh;overflow:auto;padding:12px}#conversation *{touch-action:pan-y}#talk{top:5%}}
+</style>
+<button id=talk hidden><kbd>E</kbd><span id=who></span></button>
+<style>
+#conversation{width:min(405px,48vw);padding:20px;max-height:96dvh;overflow:auto;white-space:normal}
+.chatting #conversation{display:flex;flex-direction:column;gap:10px}
+#conversation *{touch-action:pan-y}
+#conversation h2{margin:0;display:flex;align-items:center;justify-content:space-between}
+#conversation button{margin:0;cursor:pointer}
+#conversation #exit{width:32px;height:32px;font-size:22px}
+#thread{overflow:auto;max-height:34dvh;min-height:78px;scrollbar-width:thin;scrollbar-color:#8ea29c transparent}
+#thread div{width:fit-content;max-width:92%;padding:9px 13px;margin:5px 0;border-radius:4px 15px 15px;background:#ffffff17;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
+#thread .mine{margin-left:auto;color:#173830;background:#ddff8e;border-radius:15px 4px 15px 15px}
+#thread .error{color:#ffd9af}
+#ask,#actions{display:flex;gap:7px;align-items:center}
+#ask{background:white;border-radius:24px;padding:4px}
+#question{min-width:0;flex:1;border:none;background:transparent;outline:none;user-select:text;padding:5px 9px;font-size:16px;color:#16302e;touch-action:auto}
+#conversation #send{width:38px;height:38px;background:#164a42;border-radius:50%}
+#send:disabled{opacity:.45}
+#conversation #more{width:fit-content;background:transparent;color:#ddff8e;height:32px;padding:0 14px}
+#actions button{font-size:13px;line-height:1.3;height:auto;min-height:42px}
+@media(max-width:599px){#conversation{width:94%;right:3%;bottom:1%;max-height:70dvh;padding:13px;gap:6px}#thread{max-height:25dvh}#conversation:focus-within{max-height:95dvh}}
+@media(max-height:430px){#conversation{width:56%;max-height:99dvh;padding:9px;gap:4px}#conversation #more,#place{display:none}#thread{max-height:30dvh}}
+</style>
+<div id=conversation lang=bn>
+<small id=place></small>
+<h2><span id=name></span><button id=exit aria-label="বন্ধ করুন">×</button></h2>
+<div id=thread role=log aria-live=polite></div>
+<button id=more>আর কী দেখব?</button>
+<form id=ask><input id=question placeholder="নিজের প্রশ্ন লিখুন…" aria-label="প্রশ্ন" maxlength=320 autocomplete=off required><button id=send aria-label="পাঠান"><svg viewBox="0 0 24 24"><path d="M12 20V4M5 11l7-7 7 7"/></svg></button></form>
+<div id=actions><button id=jump></button><button id=bye>সাইকেল চালাই</button></div>
+</div>
+<style>
+#breaks{position:absolute;left:3%;top:calc(4% + 72px);display:flex;flex-wrap:wrap;gap:7px;max-width:94%}
+#breaks button{width:auto;height:40px;gap:7px;padding:0 14px;font-weight:bold;font-size:14px}
+#breaks kbd{padding:2px 5px}
+#breaks .gold{background:#ffdc93;color:#422810}
+#breaks button:disabled{opacity:.75}
+body:is(.paused,.chatting) #breaks,.resting :is(footer,aside,#talk,#view),.walking :is(aside,section){display:none}
+body.resting #breaks{top:auto;bottom:5%;left:50%;transform:translateX(-50%);justify-content:center;width:max-content}
+#drinknote{width:100%;text-align:center;text-shadow:0 1px 4px black;font-size:16px}
+@media(max-width:850px),(pointer:coarse){#breaks{top:calc(4% + 56px)}#breaks button{padding:0 11px}#breaks kbd{display:none}#talk{top:calc(4% + 106px)}}
+@media(max-height:500px){#talk{top:5%;left:53%}}
+@media(min-width:851px) and (max-width:1120px){.walking #talk{top:calc(4% + 124px)}}
+@media(max-height:500px) and (max-width:650px){#talk{top:calc(4% + 102px)}}
+#drinknote{width:fit-content;background:#153532e6;padding:6px 15px;border-radius:22px}
+body.resting #breaks:has(#drinknote){padding-top:46px}
+#drinknote{position:absolute;top:0}
+</style>
+<div id=breaks lang=bn></div>
+<script>
